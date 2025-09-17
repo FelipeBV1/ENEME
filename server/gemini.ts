@@ -5,13 +5,15 @@ import { GoogleGenAI } from "@google/genai";
 // Do not change this unless explicitly requested by the user
 
 // This API key is from Gemini Developer API Key, not vertex AI API Key
-const apiKey = process.env.GEMINI_API_KEY;
+function getGeminiAI() {
+  const apiKey = process.env.GEMINI_API_KEY;
 
-if (!apiKey) {
-  throw new Error("GEMINI_API_KEY is required but not found in environment variables");
+  if (!apiKey) {
+    throw new Error("GEMINI_API_KEY is required but not found in environment variables");
+  }
+
+  return new GoogleGenAI({ apiKey });
 }
-
-const ai = new GoogleGenAI({ apiKey });
 
 export interface EssayScore {
   competencia1: {
@@ -73,6 +75,7 @@ Também forneça:
 
 Responda APENAS em JSON no formato especificado.`;
 
+    const ai = getGeminiAI();
     const response = await ai.models.generateContent({
       model: "gemini-2.5-pro",
       config: {
