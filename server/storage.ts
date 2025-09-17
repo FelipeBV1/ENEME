@@ -22,7 +22,7 @@ import {
   type Essay,
   type InsertEssay,
 } from "@shared/schema";
-import { db } from "./db";
+import { getDb } from "./db";
 import { eq, and, desc, asc, sql } from "drizzle-orm";
 
 export interface IStorage {
@@ -69,12 +69,12 @@ export interface IStorage {
 export class DatabaseStorage implements IStorage {
   // User operations
   async getUser(id: string): Promise<User | undefined> {
-    const [user] = await db.select().from(users).where(eq(users.id, id));
+    const [user] = await getDb().select().from(users).where(eq(users.id, id));
     return user;
   }
 
   async upsertUser(userData: UpsertUser): Promise<User> {
-    const [user] = await db
+    const [user] = await getDb()
       .insert(users)
       .values(userData as InsertUser)
       .onConflictDoUpdate({
@@ -89,17 +89,17 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getUserByEmail(email: string): Promise<User | undefined> {
-    const [user] = await db.select().from(users).where(eq(users.email, email));
+    const [user] = await getDb().select().from(users).where(eq(users.email, email));
     return user;
   }
 
   async createUser(user: InsertUser): Promise<User> {
-    const [newUser] = await db.insert(users).values(user).returning();
+    const [newUser] = await getDb().insert(users).values(user).returning();
     return newUser;
   }
 
   async updateUser(id: string, updates: Partial<User>): Promise<User | undefined> {
-    const [user] = await db
+    const [user] = await getDb()
       .update(users)
       .set({ ...updates, updatedAt: new Date() })
       .where(eq(users.id, id))
@@ -109,12 +109,12 @@ export class DatabaseStorage implements IStorage {
 
   // Purchase operations
   async createPurchase(purchase: InsertPurchase): Promise<Purchase> {
-    const [newPurchase] = await db.insert(purchases).values(purchase).returning();
+    const [newPurchase] = await getDb().insert(purchases).values(purchase).returning();
     return newPurchase;
   }
 
   async getPurchaseByTxId(txId: string): Promise<Purchase | undefined> {
-    const [purchase] = await db
+    const [purchase] = await getDb()
       .select()
       .from(purchases)
       .where(eq(purchases.txId, txId));
@@ -123,11 +123,11 @@ export class DatabaseStorage implements IStorage {
 
   // Category operations
   async getAllCategories(): Promise<Category[]> {
-    return db.select().from(categories).orderBy(asc(categories.order));
+    return getDb().select().from(categories).orderBy(asc(categories.order));
   }
 
   async getCategoryBySlug(slug: string): Promise<Category | undefined> {
-    const [category] = await db
+    const [category] = await getDb()
       .select()
       .from(categories)
       .where(eq(categories.slug, slug));
@@ -135,14 +135,14 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createCategory(category: InsertCategory): Promise<Category> {
-    const [newCategory] = await db.insert(categories).values(category).returning();
+    const [newCategory] = await getDb().insert(categories).values(category).returning();
     return newCategory;
   }
 
   // Item operations
   async getItemsByCategory(categoryId: string, page = 1, limit = 20): Promise<Item[]> {
     const offset = (page - 1) * limit;
-    return db
+    return getDb()
       .select()
       .from(items)
       .where(eq(items.categoryId, categoryId))
@@ -152,18 +152,18 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getItemById(id: string): Promise<Item | undefined> {
-    const [item] = await db.select().from(items).where(eq(items.id, id));
+    const [item] = await getDb().select().from(items).where(eq(items.id, id));
     return item;
   }
 
   async createItem(item: InsertItem): Promise<Item> {
-    const [newItem] = await db.insert(items).values(item).returning();
+    const [newItem] = await getDb().insert(items).values(item).returning();
     return newItem;
   }
 
   async searchItems(query: string): Promise<Item[]> {
     // Simple search implementation - can be enhanced with full-text search
-    return db
+    return getDb()
       .select()
       .from(items)
       .where(sql`${items.title} ILIKE ${`%${query}%`} OR ${items.description} ILIKE ${`%${query}%`}`)
@@ -173,7 +173,7 @@ export class DatabaseStorage implements IStorage {
 
   // Progress operations
   async getUserProgress(userId: string, itemId: string): Promise<Progress | undefined> {
-    const [userProgress] = await db
+    const [userProgress] = await getDb()
       .select()
       .from(progress)
       .where(and(eq(progress.userId, userId), eq(progress.itemId, itemId)));
@@ -181,26 +181,26 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateProgress(progressData: InsertProgress): Promise<Progress> {
-    const [existingProgress] = await db
+    const [existingProgress] = await getDb()
       .select()
       .from(progress)
       .where(and(eq(progress.userId, progressData.userId), eq(progress.itemId, progressData.itemId)));
 
     if (existingProgress) {
-      const [updated] = await db
+      const [updated] = await getDb()
         .update(progress)
         .set({ ...progressData, updatedAt: new Date() })
         .where(eq(progress.id, existingProgress.id))
         .returning();
       return updated;
     } else {
-      const [created] = await db.insert(progress).values(progressData).returning();
+      const [created] = await getDb().insert(progress).values(progressData).returning();
       return created;
     }
   }
 
   async getUserProgressByCategory(userId: string, categoryId: string): Promise<Progress[]> {
-    return db
+    return getDb()
       .select({
         id: progress.id,
         userId: progress.userId,
@@ -221,7 +221,7 @@ export class DatabaseStorage implements IStorage {
     const endOfDay = new Date(date);
     endOfDay.setHours(23, 59, 59, 999);
 
-    return db
+    return getDb()
       .select()
       .from(tasks)
       .where(
@@ -235,12 +235,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createTask(task: InsertTask): Promise<Task> {
-    const [newTask] = await db.insert(tasks).values(task).returning();
+    const [newTask] = await getDb().insert(tasks).values(task).returning();
     return newTask;
   }
 
   async updateTask(id: string, updates: Partial<Task>): Promise<Task | undefined> {
-    const [task] = await db
+    const [task] = await getDb()
       .update(tasks)
       .set(updates)
       .where(eq(tasks.id, id))
@@ -250,12 +250,12 @@ export class DatabaseStorage implements IStorage {
 
   // Essay operations
   async insertEssay(essay: InsertEssay): Promise<Essay> {
-    const [newEssay] = await db.insert(essays).values(essay).returning();
+    const [newEssay] = await getDb().insert(essays).values(essay).returning();
     return newEssay;
   }
 
   async getEssaysByUserId(userId: string): Promise<Essay[]> {
-    return db
+    return getDb()
       .select()
       .from(essays)
       .where(eq(essays.userId, userId))
@@ -263,7 +263,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getEssayById(id: string): Promise<Essay | undefined> {
-    const [essay] = await db.select().from(essays).where(eq(essays.id, id));
+    const [essay] = await getDb().select().from(essays).where(eq(essays.id, id));
     return essay;
   }
 }
