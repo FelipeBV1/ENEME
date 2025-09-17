@@ -1,0 +1,429 @@
+PRD Faseado — ENEM EXPRESS (MVP micro-SaaS)
+
+Planos no app: Enem Basic e Enem Pro
+Venda: acontece somente na Hotmart (sem checkout interno)
+Entrega de acesso: via webhook da Hotmart → cria/ativa conta e define plano
+Foco: miniaplicativo mobile-first (PWA), continuidade da sua landing, design igual
+
+Regras gerais (anti-alucinação)
+
+Implementar apenas o que está descrito na fase atual.
+
+Sem checkout interno. A conta é criada/ativada somente pelo webhook da Hotmart.
+
+PDFs fora do repositório (CDN: Supabase/Cloudflare/S3). Não subir PDFs no Git.
+
+Carregamento sob demanda: PDF só carrega quando o usuário abre o item.
+
+Trilha Express nasce de template JSON fixo (ajustes proporcionais). Não inventar disciplinas/quantidades fora do template.
+
+IA Redação responde somente JSON (sem texto fora do JSON).
+
+Gating por plano no servidor: endpoints de IA retornam 403 se plan !== PRO.
+
+Design idêntico à landing: mesma tipografia, cores, espaçamentos, componentes.
+
+Mobile-first em todas as telas. Navegação com tab bar inferior: Hoje, Biblioteca, Redação, Perfil.
+
+Stack e variáveis de ambiente
+
+Stack: Next.js 14 (App Router) + TypeScript, Tailwind, Prisma + SQLite, Auth.js (Credentials), react-pdf, PWA (manifest + service worker), Storage externo (CDN).
+
+.env (Replit):
+
+AUTH_SECRET
+
+DATABASE_URL (ex.: file:./db.sqlite)
+
+STORAGE_BASE_URL (CDN dos PDFs)
+
+WEBHOOK_SECRET (assinatura Hotmart)
+
+HOTMART_BASIC_ID e HOTMART_PRO_ID (produto/oferta)
+
+APP_BASE_URL
+
+AI_API_KEY (provedor IA)
+
+Opcional e-mail: SMTP_HOST, SMTP_USER, SMTP_PASS
+
+Tokens de design (paridade com a landing)
+
+Tipografia: Títulos Poppins 700/800; texto Inter 400/500.
+
+Cores: primário vermelho #E02424; CTA verde #22C55E; fundo escuro #0C1424; cartões #0F1A2E; texto #FFFFFF; borda rgba(255,255,255,.08).
+
+Componentes: cards com raio 16px e sombra leve; botões 48px de altura; espaçamentos 16–24px.
+
+Mobile: base font 16px; H1 ~28–32px; áreas clicáveis ≥ 44px; tab bar fixa 64px.
+
+FASE 0 — Scaffold + UI estática (mobile-first)
+
+Objetivo: projeto rodando com layout idêntico à landing (sem backend).
+
+Escopo (MUST)
+
+Next.js + Tailwind configurados.
+
+Layout base (Header compacto + tab bar inferior com “Hoje”, “Biblioteca”, “Redação”, “Perfil”).
+
+Páginas estáticas com conteúdo mock:
+
+/login, /app (Hoje), /app/categoria, /app/categoria/[slug], /app/item/[id], /app/redacao, /app/perfil, /admin (mock).
+
+Manifest inicial e <meta name="theme-color">.
+
+Aceite
+
+Projeto sobe com npm run dev no Replit.
+
+Visual igual à landing (cores, tipografia, cards, CTAs).
+
+Responsividade ok em 360–430 px. Tab bar não cobre conteúdo.
+
+Nenhum erro no console.
+
+Teste manual
+
+Navegar por todas as rotas mock no mobile; verificar foco, contraste e tap-targets.
+
+FASE 1 — Auth + Hotmart Webhook + Planos (Enem Basic / Enem Pro)
+
+Objetivo: liberar acesso somente após compra na Hotmart e aplicar plano correto.
+
+Prisma (MUST)
+enum PlanTier { BASIC PRO }
+enum Role { USER ADMIN }
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  password  String   // hash bcrypt
+  plan      PlanTier @default(BASIC)
+  planUntil DateTime?
+  role      Role     @default(USER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Purchase {
+  id        String   @id @default(cuid())
+  userId    String
+  gateway   String   // "hotmart"
+  event     String   // APPROVED, REFUNDED etc.
+  productId String?
+  txId      String?  // id transação para idempotência
+  payload   Json?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+Endpoints (MUST)
+
+Auth.js (Credentials) em /api/auth/*.
+
+POST /api/webhooks/hotmart
+
+Verifica assinatura WEBHOOK_SECRET.
+
+Extrai buyerEmail, productId, txId, event.
+
+Idempotência por txId.
+
+APPROVED: findOrCreate(User) por email; define plan = BASIC|PRO conforme HOTMART_*_ID; planUntil para Basic (ex.: +1 ano); upgrade se necessário.
+
+Salva Purchase com payload.
+
+Envia e-mail de “definir senha” (pode logar link no console no MVP).
+
+Outros eventos: só registrar.
+
+UI/Regra
+
+Após login, no topo do dashboard mostrar “Enem Basic” ou “Enem Pro”.
+
+Se plan === BASIC, esconder menus de IA ou mostrar card bloqueado sem checkout (apenas instrução “acesso ao Pro é pela sua compra na Hotmart com o mesmo e-mail”).
+
+Aceite
+
+Usuário só acessa /app após webhook de compra aprovada.
+
+Upgrade de Basic para Pro via novo webhook funciona.
+
+Badge do plano “Enem Basic” / “Enem Pro” visível no header do app.
+
+Teste manual
+
+Simular webhook APPROVED para BASIC e PRO (via curl) e conferir criação/upgrade.
+
+FASE 2 — Biblioteca de Resumos (CDN) + Progresso
+
+Objetivo: listar PDFs por disciplina, abrir no app e marcar concluído.
+
+Prisma (MUST)
+model Category { id String @id @default(cuid()); name String; slug String @unique; order Int @default(0); items Item[] }
+
+enum ItemType { PDF }
+
+model Item {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  discipline  String
+  pages       Int?
+  type        ItemType @default(PDF)
+  tags        String[]
+  fileUrl     String   // CDN
+  thumbUrl    String?
+  categoryId  String
+  category    Category @relation(fields: [categoryId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Progress {
+  id        String   @id @default(cuid())
+  userId    String
+  itemId    String
+  completed Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+  @@unique([userId, itemId])
+}
+
+Endpoints (MUST)
+
+GET /api/library?category=slug&page=&limit= → lista itens com paginação.
+
+POST /api/progress → { itemId, completed }.
+
+UI (mobile)
+
+/app/categoria → grid 2 colunas de disciplinas (cards grandes).
+
+/app/categoria/[slug] → lista de materiais (thumb, título, tags, status).
+
+/app/item/[id] → viewer react-pdf com navegação por página e barra inferior fixa com “Concluir” e “Favoritar” (favorito opcional no MVP).
+
+Aceite
+
+PDFs carregam somente quando o item é aberto.
+
+Marcar como concluído persiste e reflete na lista.
+
+LCP da lista ≤ 2.5 s em 4G.
+
+Teste manual
+
+Carregar 1–2 categorias com 10+ PDFs de CDN; abrir, navegar páginas, marcar concluído, recarregar.
+
+FASE 3 — IA Organizadora (Trilha Express) por Template
+
+Objetivo: gerar tarefas diárias com base em template fixo ajustado a tempo até a prova e minutos/dia.
+
+Template JSON (MUST — em /data/trilha-template.json)
+{
+  "weights": {"Biologia":1.0,"Matemática":1.0,"Química":0.9,"Física":0.9,"História":0.8,"Geografia":0.8,"Português":0.8,"Literatura":0.6,"Filosofia":0.5,"Sociologia":0.5},
+  "dailyMinutes": 60,
+  "essayPerWeek": 2,
+  "weekPattern": [
+    [{"type":"READ","discipline":"Biologia","items":2},{"type":"READ","discipline":"Matemática","items":1},{"type":"ESSAY"}],
+    [{"type":"READ","discipline":"Química","items":2},{"type":"READ","discipline":"Física","items":1}],
+    [{"type":"READ","discipline":"História","items":2},{"type":"READ","discipline":"Geografia","items":1}],
+    [{"type":"READ","discipline":"Português","items":2},{"type":"READ","discipline":"Literatura","items":1}],
+    [{"type":"READ","discipline":"Filosofia","items":1},{"type":"READ","discipline":"Sociologia","items":1},{"type":"REVIEW","items":2}],
+    [{"type":"REVIEW","items":3}],
+    [{"type":"REST"}]
+  ]
+}
+
+Prisma (MUST)
+model Task {
+  id         String   @id @default(cuid())
+  userId     String
+  date       DateTime
+  kind       String   // READ | ESSAY | REVIEW | REST
+  discipline String?
+  qty        Int?
+  status     String   @default("PENDING") // PENDING | DONE | SKIPPED
+  payload    Json?
+}
+
+Endpoints (MUST, apenas Enem Pro)
+
+POST /api/trilha/init → body { daysToExam:number, dailyMinutes:number, weakSubjects?:string[] }
+
+Gera 14 dias de tarefas a partir do template; ajusta quantidades proporcionalmente a dailyMinutes; prioriza weakSubjects quando presentes.
+
+Grava em Task.
+
+GET /api/trilha/today → tarefas do dia.
+
+POST /api/trilha/complete → { taskId } → status="DONE".
+
+POST /api/trilha/snooze → { taskId } → remarca para o próximo dia útil (status="SKIPPED" + nova task clonada para +1 dia).
+
+UI (mobile)
+
+Onboarding em bottom-sheet: dias até a prova → minutos/dia → pontos fracos (chips).
+
+Tela “Hoje”: checklist grande com Concluir/Pular.
+
+Aceite
+
+Geração usa somente o template; sem inventar novas estruturas.
+
+Concluir/Pular atualiza a lista sem reload completo.
+
+Endpoints retornam 403 para Enem Basic.
+
+Teste manual
+
+Criar trilha com 30 e 7 dias; conferir variação de quantidades e distribuição.
+
+FASE 4 — IA de Redação (nota simulada imediata)
+
+Objetivo: aluno envia texto e recebe nota 0–1000 + feedback por competências.
+
+Prisma (MUST)
+model Essay {
+  id        String   @id @default(cuid())
+  userId    String
+  text      String
+  scoreJson Json
+  createdAt DateTime @default(now())
+}
+
+Endpoint (MUST, apenas Enem Pro)
+
+POST /api/essay/grade
+
+Entrada: { text: string }
+
+Saída JSON estrito (sem texto fora do JSON):
+
+{
+  "score": 0,
+  "competencies": {"I":0,"II":0,"III":0,"IV":0,"V":0},
+  "strengths": ["..."],
+  "improvements": ["..."],
+  "rewriteHints": ["frases curtas para reescrita..."]
+}
+
+
+Salvar scoreJson e o texto bruto em Essay.
+
+Rate-limit (ex.: 1 requisição/min por usuário) e limite mensal configurável (ex.: 10).
+
+UI (mobile)
+
+/app/redacao: textarea full screen, botão fixo “Corrigir agora”, retorno em cards colapsáveis (Nota, Competências, Sugestões, Reescritas).
+
+/app/redacao/historico: lista com data e nota, link para relatório.
+
+Aceite
+
+Para três redações distintas (boa/mediana/fraca), a nota varia e o JSON é sempre válido.
+
+Enem Basic recebe 403 ao tentar corrigir.
+
+Teste manual
+
+Enviar 3 textos de tamanhos diferentes; verificar feedback coerente e histórico salvo.
+
+FASE 5 — Dashboard Integrado + PWA
+
+Objetivo: integrar tudo, preparar o beta e comportamento de app instalado.
+
+PWA (MUST)
+
+manifest.json com display: "standalone", ícone 512px, start_url: "/app", theme_color: "#0C1424".
+
+Service worker com cache de UI e apenas os 3 últimos PDFs abertos (estratégia stale-while-revalidate).
+
+Dashboard (mobile)
+
+/app mostra:
+
+Tarefas de hoje (Trilha Express).
+
+“Continuar leitura” (último PDF).
+
+“Escrever redação”.
+
+Progresso geral e por disciplina.
+
+Badge visível: Enem Basic ou Enem Pro.
+
+Aceite
+
+Instalável no Android/Chrome e abre em tela cheia.
+
+Offline: UI carrega; 3 últimos PDFs reabrem.
+
+LCP ≤ 2.5 s em 4G no mobile.
+
+Teste manual
+
+Abrir 3 PDFs, ficar offline e reabrir; validar UI navegável e PDFs recentes.
+
+FASE 6 — Admin mínimo + Import CSV (desktop ok)
+
+Objetivo: popular a biblioteca sem mexer direto no banco.
+
+Endpoint (ADMIN)
+
+POST /api/admin/import → recebe CSV:
+
+Title,Description,Discipline,Pages,Type,Tags,CategorySlug,FileUrl,ThumbUrl
+"Sistema Excretor","Resumo direto","Biologia",8,PDF,"fisiologia;excrecao","biologia","https://cdn/bio.pdf","https://cdn/bio.jpg"
+
+
+Valida campos; cria Category se faltando; insere Items.
+
+UI (desktop simples)
+
+/admin: upload CSV, tabela com pré-visualização e botão “Importar”.
+
+Aceite
+
+Importar 50+ registros em um upload.
+
+Itens aparecem na Biblioteca e nas tarefas READ da Trilha.
+
+Fluxos de exceção cobertos
+
+Compra com e-mail diferente do login: página “não recebi o acesso” → reenvio de link para definir senha se houver Purchase aprovado.
+
+Reembolso/Cancelamento: webhook ajusta plan (ex.: rebaixar para Basic ou bloquear) e registra em Purchase.
+
+Idempotência: txId já processado retorna 200 OK sem efeitos colaterais.
+
+Checklists rápidos para o Replit Agent (copiar por fase)
+F0
+
+Criar projeto Next + Tailwind; páginas mock; tab bar inferior; aplicar tokens de design; manifest básico.
+
+F1
+
+Prisma User e Purchase; Auth.js; rota POST /api/webhooks/hotmart com assinatura e idempotência; badge de plano “Enem Basic/Enem Pro” no header; bloquear IA no Basic.
+
+F2
+
+Prisma Category/Item/Progress; GET /api/library e POST /api/progress; viewer react-pdf com import dinâmico; lista e status concluído.
+
+F3
+
+Template JSON em /data/trilha-template.json; Prisma Task; POST /api/trilha/init, GET /api/trilha/today, POST /api/trilha/complete, POST /api/trilha/snooze; onboarding curto; checklist de “Hoje”.
+
+F4
+
+Prisma Essay; POST /api/essay/grade com JSON estrito; histórico; rate-limit e limite mensal; gating Pro.
+
+F5
+
+Manifest final; service worker com cache leve; dashboard integrado; performance e offline.
+
+F6
+
+POST /api/admin/import; UI simples de upload; validação e inserção em massa.
