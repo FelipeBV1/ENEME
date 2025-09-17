@@ -23,7 +23,7 @@ import {
   type InsertEssay,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc, asc } from "drizzle-orm";
+import { eq, and, desc, asc, sql } from "drizzle-orm";
 
 export interface IStorage {
   // User operations (mandatory for Auth.js)
@@ -61,8 +61,8 @@ export interface IStorage {
   updateTask(id: string, updates: Partial<Task>): Promise<Task | undefined>;
   
   // Essay operations
-  createEssay(essay: InsertEssay): Promise<Essay>;
-  getUserEssays(userId: string): Promise<Essay[]>;
+  insertEssay(essay: InsertEssay): Promise<Essay>;
+  getEssaysByUserId(userId: string): Promise<Essay[]>;
   getEssayById(id: string): Promise<Essay | undefined>;
 }
 
@@ -201,7 +201,13 @@ export class DatabaseStorage implements IStorage {
 
   async getUserProgressByCategory(userId: string, categoryId: string): Promise<Progress[]> {
     return db
-      .select()
+      .select({
+        id: progress.id,
+        userId: progress.userId,
+        itemId: progress.itemId,
+        completed: progress.completed,
+        updatedAt: progress.updatedAt,
+      })
       .from(progress)
       .innerJoin(items, eq(progress.itemId, items.id))
       .where(and(eq(progress.userId, userId), eq(items.categoryId, categoryId)));
@@ -243,12 +249,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Essay operations
-  async createEssay(essay: InsertEssay): Promise<Essay> {
+  async insertEssay(essay: InsertEssay): Promise<Essay> {
     const [newEssay] = await db.insert(essays).values(essay).returning();
     return newEssay;
   }
 
-  async getUserEssays(userId: string): Promise<Essay[]> {
+  async getEssaysByUserId(userId: string): Promise<Essay[]> {
     return db
       .select()
       .from(essays)
