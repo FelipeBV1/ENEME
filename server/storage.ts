@@ -1,0 +1,265 @@
+import {
+  users,
+  purchases,
+  categories,
+  items,
+  progress,
+  tasks,
+  essays,
+  type User,
+  type UpsertUser,
+  type InsertUser,
+  type Purchase,
+  type InsertPurchase,
+  type Category,
+  type InsertCategory,
+  type Item,
+  type InsertItem,
+  type Progress,
+  type InsertProgress,
+  type Task,
+  type InsertTask,
+  type Essay,
+  type InsertEssay,
+} from "@shared/schema";
+import { db } from "./db";
+import { eq, and, desc, asc } from "drizzle-orm";
+
+export interface IStorage {
+  // User operations (mandatory for Auth.js)
+  getUser(id: string): Promise<User | undefined>;
+  upsertUser(user: UpsertUser): Promise<User>;
+  
+  // Auth operations
+  getUserByEmail(email: string): Promise<User | undefined>;
+  createUser(user: InsertUser): Promise<User>;
+  updateUser(id: string, updates: Partial<User>): Promise<User | undefined>;
+  
+  // Purchase operations
+  createPurchase(purchase: InsertPurchase): Promise<Purchase>;
+  getPurchaseByTxId(txId: string): Promise<Purchase | undefined>;
+  
+  // Category operations
+  getAllCategories(): Promise<Category[]>;
+  getCategoryBySlug(slug: string): Promise<Category | undefined>;
+  createCategory(category: InsertCategory): Promise<Category>;
+  
+  // Item operations
+  getItemsByCategory(categoryId: string, page?: number, limit?: number): Promise<Item[]>;
+  getItemById(id: string): Promise<Item | undefined>;
+  createItem(item: InsertItem): Promise<Item>;
+  searchItems(query: string): Promise<Item[]>;
+  
+  // Progress operations
+  getUserProgress(userId: string, itemId: string): Promise<Progress | undefined>;
+  updateProgress(progress: InsertProgress): Promise<Progress>;
+  getUserProgressByCategory(userId: string, categoryId: string): Promise<Progress[]>;
+  
+  // Task operations
+  getUserTasksForDate(userId: string, date: Date): Promise<Task[]>;
+  createTask(task: InsertTask): Promise<Task>;
+  updateTask(id: string, updates: Partial<Task>): Promise<Task | undefined>;
+  
+  // Essay operations
+  createEssay(essay: InsertEssay): Promise<Essay>;
+  getUserEssays(userId: string): Promise<Essay[]>;
+  getEssayById(id: string): Promise<Essay | undefined>;
+}
+
+export class DatabaseStorage implements IStorage {
+  // User operations
+  async getUser(id: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user;
+  }
+
+  async upsertUser(userData: UpsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(userData as InsertUser)
+      .onConflictDoUpdate({
+        target: users.email,
+        set: {
+          ...userData,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return user;
+  }
+
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    return user;
+  }
+
+  async createUser(user: InsertUser): Promise<User> {
+    const [newUser] = await db.insert(users).values(user).returning();
+    return newUser;
+  }
+
+  async updateUser(id: string, updates: Partial<User>): Promise<User | undefined> {
+    const [user] = await db
+      .update(users)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(users.id, id))
+      .returning();
+    return user;
+  }
+
+  // Purchase operations
+  async createPurchase(purchase: InsertPurchase): Promise<Purchase> {
+    const [newPurchase] = await db.insert(purchases).values(purchase).returning();
+    return newPurchase;
+  }
+
+  async getPurchaseByTxId(txId: string): Promise<Purchase | undefined> {
+    const [purchase] = await db
+      .select()
+      .from(purchases)
+      .where(eq(purchases.txId, txId));
+    return purchase;
+  }
+
+  // Category operations
+  async getAllCategories(): Promise<Category[]> {
+    return db.select().from(categories).orderBy(asc(categories.order));
+  }
+
+  async getCategoryBySlug(slug: string): Promise<Category | undefined> {
+    const [category] = await db
+      .select()
+      .from(categories)
+      .where(eq(categories.slug, slug));
+    return category;
+  }
+
+  async createCategory(category: InsertCategory): Promise<Category> {
+    const [newCategory] = await db.insert(categories).values(category).returning();
+    return newCategory;
+  }
+
+  // Item operations
+  async getItemsByCategory(categoryId: string, page = 1, limit = 20): Promise<Item[]> {
+    const offset = (page - 1) * limit;
+    return db
+      .select()
+      .from(items)
+      .where(eq(items.categoryId, categoryId))
+      .orderBy(asc(items.title))
+      .limit(limit)
+      .offset(offset);
+  }
+
+  async getItemById(id: string): Promise<Item | undefined> {
+    const [item] = await db.select().from(items).where(eq(items.id, id));
+    return item;
+  }
+
+  async createItem(item: InsertItem): Promise<Item> {
+    const [newItem] = await db.insert(items).values(item).returning();
+    return newItem;
+  }
+
+  async searchItems(query: string): Promise<Item[]> {
+    // Simple search implementation - can be enhanced with full-text search
+    return db
+      .select()
+      .from(items)
+      .where(sql`${items.title} ILIKE ${`%${query}%`} OR ${items.description} ILIKE ${`%${query}%`}`)
+      .orderBy(asc(items.title))
+      .limit(50);
+  }
+
+  // Progress operations
+  async getUserProgress(userId: string, itemId: string): Promise<Progress | undefined> {
+    const [userProgress] = await db
+      .select()
+      .from(progress)
+      .where(and(eq(progress.userId, userId), eq(progress.itemId, itemId)));
+    return userProgress;
+  }
+
+  async updateProgress(progressData: InsertProgress): Promise<Progress> {
+    const [existingProgress] = await db
+      .select()
+      .from(progress)
+      .where(and(eq(progress.userId, progressData.userId), eq(progress.itemId, progressData.itemId)));
+
+    if (existingProgress) {
+      const [updated] = await db
+        .update(progress)
+        .set({ ...progressData, updatedAt: new Date() })
+        .where(eq(progress.id, existingProgress.id))
+        .returning();
+      return updated;
+    } else {
+      const [created] = await db.insert(progress).values(progressData).returning();
+      return created;
+    }
+  }
+
+  async getUserProgressByCategory(userId: string, categoryId: string): Promise<Progress[]> {
+    return db
+      .select()
+      .from(progress)
+      .innerJoin(items, eq(progress.itemId, items.id))
+      .where(and(eq(progress.userId, userId), eq(items.categoryId, categoryId)));
+  }
+
+  // Task operations
+  async getUserTasksForDate(userId: string, date: Date): Promise<Task[]> {
+    const startOfDay = new Date(date);
+    startOfDay.setHours(0, 0, 0, 0);
+    
+    const endOfDay = new Date(date);
+    endOfDay.setHours(23, 59, 59, 999);
+
+    return db
+      .select()
+      .from(tasks)
+      .where(
+        and(
+          eq(tasks.userId, userId),
+          sql`${tasks.date} >= ${startOfDay}`,
+          sql`${tasks.date} <= ${endOfDay}`
+        )
+      )
+      .orderBy(asc(tasks.createdAt));
+  }
+
+  async createTask(task: InsertTask): Promise<Task> {
+    const [newTask] = await db.insert(tasks).values(task).returning();
+    return newTask;
+  }
+
+  async updateTask(id: string, updates: Partial<Task>): Promise<Task | undefined> {
+    const [task] = await db
+      .update(tasks)
+      .set(updates)
+      .where(eq(tasks.id, id))
+      .returning();
+    return task;
+  }
+
+  // Essay operations
+  async createEssay(essay: InsertEssay): Promise<Essay> {
+    const [newEssay] = await db.insert(essays).values(essay).returning();
+    return newEssay;
+  }
+
+  async getUserEssays(userId: string): Promise<Essay[]> {
+    return db
+      .select()
+      .from(essays)
+      .where(eq(essays.userId, userId))
+      .orderBy(desc(essays.createdAt));
+  }
+
+  async getEssayById(id: string): Promise<Essay | undefined> {
+    const [essay] = await db.select().from(essays).where(eq(essays.id, id));
+    return essay;
+  }
+}
+
+export const storage = new DatabaseStorage();

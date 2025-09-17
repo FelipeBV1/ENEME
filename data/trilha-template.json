@@ -1,0 +1,46 @@
+{
+  "weights": {
+    "Biologia": 1.0,
+    "Matemática": 1.0,
+    "Química": 0.9,
+    "Física": 0.9,
+    "História": 0.8,
+    "Geografia": 0.8,
+    "Português": 0.8,
+    "Literatura": 0.6,
+    "Filosofia": 0.5,
+    "Sociologia": 0.5
+  },
+  "dailyMinutes": 60,
+  "essayPerWeek": 2,
+  "weekPattern": [
+    [
+      {"type": "READ", "discipline": "Biologia", "items": 2},
+      {"type": "READ", "discipline": "Matemática", "items": 1},
+      {"type": "ESSAY"}
+    ],
+    [
+      {"type": "READ", "discipline": "Química", "items": 2},
+      {"type": "READ", "discipline": "Física", "items": 1}
+    ],
+    [
+      {"type": "READ", "discipline": "História", "items": 2},
+      {"type": "READ", "discipline": "Geografia", "items": 1}
+    ],
+    [
+      {"type": "READ", "discipline": "Português", "items": 2},
+      {"type": "READ", "discipline": "Literatura", "items": 1}
+    ],
+    [
+      {"type": "READ", "discipline": "Filosofia", "items": 1},
+      {"type": "READ", "discipline": "Sociologia", "items": 1},
+      {"type": "REVIEW", "items": 2}
+    ],
+    [
+      {"type": "REVIEW", "items": 3}
+    ],
+    [
+      {"type": "REST"}
+    ]
+  ]
+}
