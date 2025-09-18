@@ -13,11 +13,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       console.log('Webhook Hotmart recebido:', JSON.stringify(webhookData, null, 2));
       
-      // Validar se é um evento de compra aprovada
-      if (!webhookData.evento || webhookData.evento !== "COMPRA_APROVADA") {
-        console.log('Evento não é COMPRA_APROVADA:', webhookData.evento);
+      // Validar se é um evento de compra aprovada (aceita formatos português e inglês)
+      const evento = webhookData.evento || webhookData.event;
+      const isApproved = evento === "COMPRA_APROVADA" || evento === "PURCHASE_APPROVED";
+      
+      if (!evento || !isApproved) {
+        console.log('Evento não é de compra aprovada:', evento);
         return res.status(200).json({ 
-          message: "Evento ignorado - não é COMPRA_APROVADA" 
+          message: "Evento ignorado - não é de compra aprovada" 
         });
       }
       
