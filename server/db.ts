@@ -23,7 +23,9 @@ function initializeDatabase() {
     console.log('Initializing database connection...');
     pool = new Pool({ 
       connectionString: process.env.DATABASE_URL,
-      ssl: true
+      ssl: {
+        rejectUnauthorized: false
+      }
     });
     db = drizzle({ client: pool, schema });
     console.log('Database connection initialized successfully');
