@@ -139,7 +139,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.setHeader('Content-Disposition', `inline; filename="${fileName.split('/').pop()}"`);
       
       // Send the file
-      res.send(Buffer.from(fileBytes));
+      res.send(fileBytes);
       
     } catch (error) {
       console.error('Erro ao servir arquivo:', error);
