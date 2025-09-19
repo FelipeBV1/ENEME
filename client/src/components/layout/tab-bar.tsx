@@ -1,5 +1,5 @@
 import { useLocation } from "wouter";
-import { Home, BookOpen, PenTool, User } from "lucide-react";
+import { Home, BookOpen, PenTool } from "lucide-react";
 
 export default function TabBar() {
   const [location, setLocation] = useLocation();
@@ -25,13 +25,6 @@ export default function TabBar() {
       icon: PenTool, 
       path: "/app/redacao",
       testId: "tab-essay"
-    },
-    { 
-      id: "profile", 
-      label: "Perfil", 
-      icon: User, 
-      path: "/app/perfil",
-      testId: "tab-profile"
     }
   ];
 

@@ -10,7 +10,6 @@ import Library from "@/pages/library";
 import CategoryPage from "@/pages/category/[slug]";
 import ItemPage from "@/pages/item/[id]";
 import Essay from "@/pages/essay";
-import Profile from "@/pages/profile";
 import Admin from "@/pages/admin";
 import Header from "@/components/layout/header";
 import TabBar from "@/components/layout/tab-bar";
@@ -26,7 +25,6 @@ function Router() {
         <Route path="/app/categoria/:slug" component={CategoryPage} />
         <Route path="/app/item/:id" component={ItemPage} />
         <Route path="/app/redacao" component={Essay} />
-        <Route path="/app/perfil" component={Profile} />
         <Route path="/admin" component={Admin} />
         <Route component={NotFound} />
       </Switch>
