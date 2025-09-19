@@ -1,13 +1,31 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import PdfUpload from "@/components/upload/pdf-upload";
+import { useToast } from "@/hooks/use-toast";
+import type { Disciplina } from "@shared/schema";
 
 export default function Admin() {
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [previewData, setPreviewData] = useState<any[]>([]);
+  const [selectedDisciplina, setSelectedDisciplina] = useState<string>("");
+  const { toast } = useToast();
+
+  // Fetch disciplines
+  const { data: disciplinas, isLoading: loadingDisciplinas } = useQuery({
+    queryKey: ['/api/disciplinas'],
+    queryFn: async () => {
+      const response = await fetch('/api/disciplinas');
+      if (!response.ok) throw new Error('Failed to fetch disciplinas');
+      return response.json() as Promise<Disciplina[]>;
+    }
+  });
 
   // Mock data for Phase 0
   const mockStats = {
@@ -62,6 +80,21 @@ export default function Admin() {
       setCsvFile(null);
       setPreviewData([]);
     }, 2000);
+  };
+
+  const handlePdfUploadComplete = (files: { url: string; name: string }[]) => {
+    toast({
+      title: "Upload concluído!",
+      description: `${files.length} arquivo(s) enviado(s) com sucesso.`,
+    });
+  };
+
+  const handlePdfUploadError = (error: string) => {
+    toast({
+      title: "Erro no upload",
+      description: error,
+      variant: "destructive",
+    });
   };
 
   return (
@@ -201,6 +234,66 @@ export default function Admin() {
           </CardContent>
         </Card>
       )}
+
+      {/* PDF Upload Section */}
+      <Card className="mt-8">
+        <CardHeader>
+          <CardTitle data-testid="pdf-upload-title">Upload de PDFs por Matéria</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-6">
+            {/* Discipline Selection */}
+            <div>
+              <label className="block text-sm font-medium mb-2" data-testid="discipline-select-label">
+                Selecionar Matéria
+              </label>
+              {loadingDisciplinas ? (
+                <div className="text-sm text-muted-foreground">Carregando matérias...</div>
+              ) : (
+                <Select 
+                  value={selectedDisciplina} 
+                  onValueChange={setSelectedDisciplina}
+                  data-testid="select-disciplina"
+                >
+                  <SelectTrigger className="w-full max-w-xs">
+                    <SelectValue placeholder="Escolha uma matéria" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {disciplinas?.map((disciplina) => (
+                      <SelectItem 
+                        key={disciplina.id} 
+                        value={disciplina.id}
+                        data-testid={`option-disciplina-${disciplina.slug}`}
+                      >
+                        {disciplina.nome}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+
+            {/* PDF Upload Component */}
+            {selectedDisciplina && (
+              <div className="mt-6">
+                <PdfUpload
+                  disciplinaId={selectedDisciplina}
+                  onUploadComplete={handlePdfUploadComplete}
+                  onError={handlePdfUploadError}
+                  maxFiles={10}
+                  maxSizeMB={50}
+                />
+              </div>
+            )}
+
+            {!selectedDisciplina && (
+              <div className="text-center p-8 text-muted-foreground" data-testid="no-discipline-selected">
+                Selecione uma matéria para começar o upload de PDFs
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

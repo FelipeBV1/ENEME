@@ -23,8 +23,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Initialize Replit Object Storage client
-  const objectStorageClient = new Client();
+  // Initialize Replit Object Storage client (lazy initialization)
+  let objectStorageClient: Client | null = null;
+  
+  const initObjectStorage = () => {
+    if (!objectStorageClient) {
+      try {
+        objectStorageClient = new Client();
+      } catch (error) {
+        console.error('Failed to initialize Object Storage:', error);
+        throw new Error('Object Storage não está configurado. Configure um bucket no App Storage primeiro.');
+      }
+    }
+    return objectStorageClient;
+  };
 
   // PDF Upload endpoint
   app.post("/api/upload/pdf", upload.single('file'), async (req, res) => {
@@ -53,10 +65,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const fileName = `pdfs/${disciplina.slug}/${timestamp}-${random}${fileExtension}`;
 
       // Upload to Replit Object Storage
-      await objectStorageClient.uploadFromBytes(fileName, file.buffer);
+      const client = initObjectStorage();
+      await client.uploadFromBytes(fileName, file.buffer);
       
-      // Generate public URL for the file
-      const fileUrl = await objectStorageClient.getPublicUrl(fileName);
+      // Generate internal file URL (served through our API)
+      const fileUrl = `/api/files/${encodeURIComponent(fileName)}`;
 
       // Create content entry in database
       const conteudoData = insertConteudoSchema.parse({
@@ -109,6 +122,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Erro ao buscar conteúdos:', error);
       res.status(500).json({ error: "Erro interno do servidor" });
+    }
+  });
+
+  // File download endpoint
+  app.get("/api/files/:filename(*)", async (req, res) => {
+    try {
+      const fileName = decodeURIComponent(req.params.filename);
+      
+      // Download file from Object Storage
+      const client = initObjectStorage();
+      const fileBytes = await client.downloadAsBytes(fileName);
+      
+      // Set appropriate headers for PDF
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `inline; filename="${fileName.split('/').pop()}"`);
+      
+      // Send the file
+      res.send(Buffer.from(fileBytes));
+      
+    } catch (error) {
+      console.error('Erro ao servir arquivo:', error);
+      res.status(404).json({ error: "Arquivo não encontrado" });
     }
   });
 
