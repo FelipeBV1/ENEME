@@ -32,6 +32,7 @@ export default function PdfUpload({
   const [isDragOver, setIsDragOver] = useState(false);
   const [error, setError] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
 
   const validateFile = useCallback((file: File): string | null => {
     // Check file type
@@ -108,9 +109,11 @@ export default function PdfUpload({
     formData.append('file', uploadFile.file);
     formData.append('disciplinaId', disciplinaId);
 
+    let progressInterval: NodeJS.Timeout | null = null;
+
     try {
       // Simulate progress updates
-      const progressInterval = setInterval(() => {
+      progressInterval = setInterval(() => {
         setFiles(prev => prev.map(f => 
           f.id === uploadFile.id && f.progress < 90
             ? { ...f, progress: f.progress + Math.random() * 20 }
@@ -123,31 +126,27 @@ export default function PdfUpload({
         body: formData
       });
 
-      clearInterval(progressInterval);
-
       if (!response.ok) {
         throw new Error(`Upload failed: ${response.statusText}`);
       }
 
       const result = await response.json();
 
-      setFiles(prev => prev.map(f => 
-        f.id === uploadFile.id
-          ? { ...f, progress: 100, status: 'completed' as const, url: result.url }
-          : f
-      ));
-
-      // Check if all files are completed
-      const updatedFiles = files.map(f => 
-        f.id === uploadFile.id
-          ? { ...f, progress: 100, status: 'completed' as const, url: result.url }
-          : f
-      );
-
-      const completedFiles = updatedFiles.filter(f => f.status === 'completed');
-      if (completedFiles.length === updatedFiles.length && onUploadComplete) {
-        onUploadComplete(completedFiles.map(f => ({ url: f.url!, name: f.file.name })));
-      }
+      setFiles(prev => {
+        const updated = prev.map(f => 
+          f.id === uploadFile.id
+            ? { ...f, progress: 100, status: 'completed' as const, url: result.url }
+            : f
+        );
+        
+        // Check if all files are completed using updated state
+        const completedFiles = updated.filter(f => f.status === 'completed');
+        if (completedFiles.length === updated.length && onUploadComplete) {
+          onUploadComplete(completedFiles.map(f => ({ url: f.url!, name: f.file.name })));
+        }
+        
+        return updated;
+      });
 
     } catch (error) {
       setFiles(prev => prev.map(f => 
@@ -158,6 +157,11 @@ export default function PdfUpload({
       
       const errorMessage = error instanceof Error ? error.message : 'Erro no upload';
       onError?.(errorMessage);
+    } finally {
+      // Always clear the interval
+      if (progressInterval) {
+        clearInterval(progressInterval);
+      }
     }
   };
 
@@ -205,6 +209,10 @@ export default function PdfUpload({
     fileInputRef.current?.click();
   }, []);
 
+  const openFolderDialog = useCallback(() => {
+    folderInputRef.current?.click();
+  }, []);
+
   return (
     <div className="w-full space-y-4" data-testid="pdf-upload">
       {/* Upload Area */}
@@ -228,9 +236,14 @@ export default function PdfUpload({
           <p className="text-muted-foreground mb-4">
             Arraste e solte os arquivos aqui ou clique para selecionar
           </p>
-          <Button onClick={openFileDialog} data-testid="button-select-files">
-            Selecionar Arquivos PDF
-          </Button>
+          <div className="flex gap-3">
+            <Button onClick={openFileDialog} data-testid="button-select-files">
+              Selecionar Arquivos PDF
+            </Button>
+            <Button variant="outline" onClick={openFolderDialog} data-testid="button-select-folder">
+              📁 Selecionar Pasta
+            </Button>
+          </div>
           <p className="text-xs text-muted-foreground mt-2">
             Máximo {maxFiles} arquivos, {maxSizeMB}MB cada
           </p>
@@ -246,6 +259,18 @@ export default function PdfUpload({
         onChange={handleFileSelect}
         className="hidden"
         data-testid="file-input"
+      />
+      
+      {/* Hidden folder input */}
+      <input
+        ref={folderInputRef}
+        type="file"
+        multiple
+        accept=".pdf"
+        {...({ webkitdirectory: "" } as any)}
+        onChange={handleFileSelect}
+        className="hidden"
+        data-testid="folder-input"
       />
 
       {/* Error Alert */}
