@@ -19,32 +19,11 @@ export default function Library() {
     { id: "literatura", name: "Literatura", slug: "literatura", emoji: "🎭", count: 16 }
   ];
 
-  const mockRecentItems = [
-    {
-      id: "1",
-      title: "Sistema Respiratório",
-      discipline: "Biologia",
-      pages: 8,
-      tags: ["fisiologia", "respiração"],
-      completed: true
-    },
-    {
-      id: "2",
-      title: "Funções Exponenciais",
-      discipline: "Matemática", 
-      pages: 12,
-      tags: ["funções", "exponencial"],
-      completed: false
-    }
-  ];
 
   const openCategory = (slug: string) => {
     setLocation(`/app/categoria/${slug}`);
   };
 
-  const openPDF = (itemId: string) => {
-    setLocation(`/app/item/${itemId}`);
-  };
 
   return (
     <div className="p-4 pb-20" data-testid="library-page">
@@ -92,54 +71,6 @@ export default function Library() {
         ))}
       </div>
 
-      {/* Recent Studies */}
-      <div className="mt-8">
-        <h3 className="heading-font text-xl font-bold mb-4" data-testid="recent-studies-title">
-          Estudos recentes
-        </h3>
-        
-        {mockRecentItems.map((item) => (
-          <Card
-            key={item.id}
-            className="pdf-item cursor-pointer mb-3"
-            onClick={() => openPDF(item.id)}
-            data-testid={`recent-item-${item.id}`}
-          >
-            <CardContent className="p-4">
-              <div className="flex gap-3">
-                <div className="pdf-thumb" data-testid={`item-thumb-${item.id}`}></div>
-                <div className="flex-1">
-                  <h4 className="font-semibold mb-1" data-testid={`item-title-${item.id}`}>
-                    {item.title}
-                  </h4>
-                  <p className="text-sm text-muted-foreground mb-2" data-testid={`item-meta-${item.id}`}>
-                    {item.discipline} • {item.pages} páginas
-                  </p>
-                  <div className="flex gap-2">
-                    {item.tags.map((tag, index) => (
-                      <span
-                        key={index}
-                        className="bg-muted text-muted-foreground px-2 py-1 rounded-xl text-xs"
-                        data-testid={`item-tag-${item.id}-${index}`}
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-                <div className="flex items-center">
-                  <div 
-                    className={item.completed ? "text-secondary" : "text-muted-foreground"}
-                    data-testid={`item-status-${item.id}`}
-                  >
-                    {item.completed ? "✓" : "○"}
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
     </div>
   );
 }
