@@ -257,17 +257,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
             name: `Usuário Temporário (${userId})`,
             password: "temp-password-hash"
           });
-          console.log(`Usuario temporário criado: ${user.id}`);
+          console.log(`Usuario temporário criado: ${user.id} para email: ${tempEmail}`);
         } catch (createError) {
           console.error('Erro ao criar usuário temporário:', createError);
           return res.status(500).json({ 
             error: "Erro ao criar usuário temporário" 
           });
         }
+      } else {
+        console.log(`Usuario encontrado: ${user.id} para email: ${tempEmail}`);
       }
 
       // Grade the essay with Gemini AI
+      console.log(`Iniciando correção da redação para usuário: ${user.id}`);
       const scoreData = await gradeEssay(text);
+      console.log(`Correção concluída, salvando no banco com userId: ${user.id}`);
       
       // Save essay to database
       const essayData = insertEssaySchema.parse({
@@ -275,6 +279,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         text,
         scoreJson: scoreData
       });
+      console.log(`Dados para salvar:`, { userId: essayData.userId, textLength: essayData.text.length });
       
       const savedEssay = await storage.insertEssay(essayData);
       
