@@ -6,6 +6,8 @@ import {
   progress,
   tasks,
   essays,
+  disciplinas,
+  conteudos,
   type User,
   type UpsertUser,
   type InsertUser,
@@ -21,6 +23,10 @@ import {
   type InsertTask,
   type Essay,
   type InsertEssay,
+  type Disciplina,
+  type InsertDisciplina,
+  type Conteudo,
+  type InsertConteudo,
 } from "@shared/schema";
 import { getDb } from "./db";
 import { eq, and, desc, asc, sql } from "drizzle-orm";
@@ -64,6 +70,18 @@ export interface IStorage {
   insertEssay(essay: InsertEssay): Promise<Essay>;
   getEssaysByUserId(userId: string): Promise<Essay[]>;
   getEssayById(id: string): Promise<Essay | undefined>;
+  
+  // Disciplina operations
+  getAllDisciplinas(): Promise<Disciplina[]>;
+  getDisciplinaById(id: string): Promise<Disciplina | undefined>;
+  getDisciplinaBySlug(slug: string): Promise<Disciplina | undefined>;
+  createDisciplina(disciplina: InsertDisciplina): Promise<Disciplina>;
+  
+  // Conteudo operations
+  getConteudosByDisciplina(disciplinaId: string): Promise<Conteudo[]>;
+  getConteudoById(id: string): Promise<Conteudo | undefined>;
+  createConteudo(conteudo: InsertConteudo): Promise<Conteudo>;
+  updateConteudo(id: string, updates: Partial<Conteudo>): Promise<Conteudo | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -265,6 +283,54 @@ export class DatabaseStorage implements IStorage {
   async getEssayById(id: string): Promise<Essay | undefined> {
     const [essay] = await getDb().select().from(essays).where(eq(essays.id, id));
     return essay;
+  }
+
+  // Disciplina operations
+  async getAllDisciplinas(): Promise<Disciplina[]> {
+    return getDb().select().from(disciplinas).orderBy(asc(disciplinas.ordem));
+  }
+
+  async getDisciplinaById(id: string): Promise<Disciplina | undefined> {
+    const [disciplina] = await getDb().select().from(disciplinas).where(eq(disciplinas.id, id));
+    return disciplina;
+  }
+
+  async getDisciplinaBySlug(slug: string): Promise<Disciplina | undefined> {
+    const [disciplina] = await getDb().select().from(disciplinas).where(eq(disciplinas.slug, slug));
+    return disciplina;
+  }
+
+  async createDisciplina(disciplina: InsertDisciplina): Promise<Disciplina> {
+    const [newDisciplina] = await getDb().insert(disciplinas).values(disciplina).returning();
+    return newDisciplina;
+  }
+
+  // Conteudo operations
+  async getConteudosByDisciplina(disciplinaId: string): Promise<Conteudo[]> {
+    return getDb()
+      .select()
+      .from(conteudos)
+      .where(eq(conteudos.disciplinaId, disciplinaId))
+      .orderBy(asc(conteudos.ordem));
+  }
+
+  async getConteudoById(id: string): Promise<Conteudo | undefined> {
+    const [conteudo] = await getDb().select().from(conteudos).where(eq(conteudos.id, id));
+    return conteudo;
+  }
+
+  async createConteudo(conteudo: InsertConteudo): Promise<Conteudo> {
+    const [newConteudo] = await getDb().insert(conteudos).values(conteudo).returning();
+    return newConteudo;
+  }
+
+  async updateConteudo(id: string, updates: Partial<Conteudo>): Promise<Conteudo | undefined> {
+    const [conteudo] = await getDb()
+      .update(conteudos)
+      .set({ ...updates, atualizadoEm: new Date() })
+      .where(eq(conteudos.id, id))
+      .returning();
+    return conteudo;
   }
 }
 
