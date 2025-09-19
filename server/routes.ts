@@ -246,12 +246,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
+      // Check if user exists by email, create temporary user if not
+      const tempEmail = `${userId}@temp.local`;
+      let user = await storage.getUserByEmail(tempEmail);
+      if (!user) {
+        console.log(`Usuario ${userId} não encontrado, criando usuario temporário...`);
+        try {
+          user = await storage.createUser({
+            email: tempEmail,
+            name: `Usuário Temporário (${userId})`,
+            password: "temp-password-hash"
+          });
+          console.log(`Usuario temporário criado: ${user.id}`);
+        } catch (createError) {
+          console.error('Erro ao criar usuário temporário:', createError);
+          return res.status(500).json({ 
+            error: "Erro ao criar usuário temporário" 
+          });
+        }
+      }
+
       // Grade the essay with Gemini AI
       const scoreData = await gradeEssay(text);
       
       // Save essay to database
       const essayData = insertEssaySchema.parse({
-        userId,
+        userId: user.id,
         text,
         scoreJson: scoreData
       });
