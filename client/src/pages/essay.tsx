@@ -138,14 +138,9 @@ export default function Essay() {
             <h3 className="heading-font text-lg font-bold" data-testid="new-essay-title">
               Nova redação
             </h3>
-            <div className="flex gap-2 items-center">
-              <span className="text-sm text-muted-foreground" data-testid="line-count">
-                {lineCount}/30 linhas
-              </span>
-              <Badge variant="secondary" className="text-xs" data-testid="pro-badge">
-                PRO
-              </Badge>
-            </div>
+            <span className="text-sm text-muted-foreground" data-testid="line-count">
+              {lineCount} linhas
+            </span>
           </div>
           
           <div className="mb-4 p-3 bg-muted rounded-lg">
@@ -226,24 +221,6 @@ export default function Essay() {
         </CardContent>
       </Card>
 
-      {/* Usage Limits */}
-      <Card>
-        <CardContent className="p-5">
-          <h3 className="heading-font text-lg font-bold mb-4" data-testid="limits-title">
-            Limite mensal
-          </h3>
-          <div className="flex justify-between items-center mb-3">
-            <span data-testid="limits-label">Correções utilizadas</span>
-            <span className="text-secondary font-semibold" data-testid="limits-count">
-              7/10
-            </span>
-          </div>
-          <ProgressBar progress={70} className="mb-2" data-testid="limits-progress" />
-          <p className="text-sm text-muted-foreground" data-testid="limits-description">
-            Restam 3 correções neste mês. Renova em 23 dias.
-          </p>
-        </CardContent>
-      </Card>
 
       {/* Results Modal */}
       <Dialog open={showResults} onOpenChange={setShowResults}>
