@@ -11,6 +11,14 @@ export default function Home() {
   const userId = "550e8400-e29b-41d4-a716-446655440000";
   const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD format
   
+  // Dynamic greeting based on time of day
+  const getGreeting = () => {
+    const hour = new Date().getHours();
+    if (hour < 12) return "Bom dia! ☀️";
+    if (hour < 18) return "Boa tarde! 🌤️";
+    return "Boa noite! 🌙";
+  };
+  
   // Fetch user tasks for today
   const { data: tasks = [], isLoading } = useQuery<Task[]>({
     queryKey: ['/api/tasks/user', userId, 'date', today]
@@ -50,10 +58,10 @@ export default function Home() {
     <div className="p-4 pb-20" data-testid="home-page">
       <div className="mb-6">
         <h2 className="heading-font text-3xl font-bold mb-2" data-testid="greeting">
-          Bom dia, João! 👋
+          {getGreeting()}
         </h2>
         <p className="text-muted-foreground" data-testid="subtitle">
-          Continue seus estudos de onde parou
+          Seja bem-vindo! Vamos continuar sua jornada de aprendizado
         </p>
       </div>
 
