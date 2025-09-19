@@ -2,10 +2,116 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { gradeEssay } from "./gemini";
-import { insertEssaySchema, insertUserSchema } from "@shared/schema";
+import { insertEssaySchema, insertUserSchema, insertConteudoSchema } from "@shared/schema";
 import bcrypt from "bcrypt";
+import { Client } from "@replit/object-storage";
+import multer from "multer";
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Configure multer for file uploads
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+      fileSize: 50 * 1024 * 1024, // 50MB limit
+    },
+    fileFilter: (req, file, cb) => {
+      if (file.mimetype === 'application/pdf') {
+        cb(null, true);
+      } else {
+        cb(new Error('Apenas arquivos PDF são permitidos'));
+      }
+    }
+  });
+
+  // Initialize Replit Object Storage client
+  const objectStorageClient = new Client();
+
+  // PDF Upload endpoint
+  app.post("/api/upload/pdf", upload.single('file'), async (req, res) => {
+    try {
+      const file = req.file;
+      const { disciplinaId } = req.body;
+
+      if (!file) {
+        return res.status(400).json({ error: "Nenhum arquivo enviado" });
+      }
+
+      if (!disciplinaId) {
+        return res.status(400).json({ error: "ID da disciplina é obrigatório" });
+      }
+
+      // Verify disciplina exists
+      const disciplina = await storage.getDisciplinaById(disciplinaId);
+      if (!disciplina) {
+        return res.status(400).json({ error: "Disciplina não encontrada" });
+      }
+
+      // Generate unique filename
+      const fileExtension = '.pdf';
+      const timestamp = Date.now();
+      const random = Math.random().toString(36).substring(7);
+      const fileName = `pdfs/${disciplina.slug}/${timestamp}-${random}${fileExtension}`;
+
+      // Upload to Replit Object Storage
+      await objectStorageClient.uploadFromBytes(fileName, file.buffer);
+      
+      // Generate public URL for the file
+      const fileUrl = await objectStorageClient.getPublicUrl(fileName);
+
+      // Create content entry in database
+      const conteudoData = insertConteudoSchema.parse({
+        titulo: file.originalname.replace('.pdf', ''),
+        descricao: `PDF upload: ${file.originalname}`,
+        disciplinaId: disciplinaId,
+        tipo: 'PDF',
+        arquivoUrl: fileUrl,
+        paginas: null, // Could be determined later if needed
+        tags: [],
+        nivel: 'intermediario',
+        ordem: 0,
+        ativo: true
+      });
+
+      const novoConteudo = await storage.createConteudo(conteudoData);
+
+      res.json({
+        success: true,
+        message: "Arquivo enviado com sucesso",
+        url: fileUrl,
+        conteudo: novoConteudo
+      });
+
+    } catch (error) {
+      console.error('Erro no upload:', error);
+      res.status(500).json({ 
+        error: "Erro interno do servidor no upload do arquivo" 
+      });
+    }
+  });
+
+  // Get disciplinas endpoint
+  app.get("/api/disciplinas", async (req, res) => {
+    try {
+      const disciplinas = await storage.getAllDisciplinas();
+      res.json(disciplinas);
+    } catch (error) {
+      console.error('Erro ao buscar disciplinas:', error);
+      res.status(500).json({ error: "Erro interno do servidor" });
+    }
+  });
+
+  // Get conteudos by disciplina
+  app.get("/api/disciplinas/:id/conteudos", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const conteudos = await storage.getConteudosByDisciplina(id);
+      res.json(conteudos);
+    } catch (error) {
+      console.error('Erro ao buscar conteúdos:', error);
+      res.status(500).json({ error: "Erro interno do servidor" });
+    }
+  });
+
   // Hotmart webhook endpoint
   app.post("/webhook/hotmart", async (req, res) => {
     try {
