@@ -6,9 +6,20 @@ import { GoogleGenAI } from "@google/genai";
 
 // This API key is from Gemini Developer API Key, not vertex AI API Key
 function getGeminiAI() {
-  const apiKey = process.env.GEMINI_API_KEY;
+  // Check multiple possible environment variable names and sources
+  const apiKey = process.env.GEMINI_API_KEY || 
+                 process.env.GOOGLE_AI_API_KEY || 
+                 process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+
+  console.log('Debug: Environment variables check:', {
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY ? 'exists' : 'missing',
+    GOOGLE_AI_API_KEY: process.env.GOOGLE_AI_API_KEY ? 'exists' : 'missing',
+    NODE_ENV: process.env.NODE_ENV,
+    hasApiKey: !!apiKey
+  });
 
   if (!apiKey) {
+    console.error('No API key found in environment variables');
     throw new Error("GEMINI_API_KEY is required but not found in environment variables");
   }
 
