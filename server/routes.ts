@@ -2,7 +2,8 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { gradeEssay } from "./gemini";
-import { insertEssaySchema, insertUserSchema, insertConteudoSchema } from "@shared/schema";
+import { insertEssaySchema, insertUserSchema, insertConteudoSchema, insertTaskSchema } from "@shared/schema";
+import { z } from "zod";
 import bcrypt from "bcrypt";
 import { Client } from "@replit/object-storage";
 import multer from "multer";
@@ -281,6 +282,106 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.error('Erro ao buscar histórico de redações:', error);
       res.status(500).json({ 
         error: "Erro interno do servidor ao buscar redações" 
+      });
+    }
+  });
+
+  // Validation schemas for task endpoints
+  const taskParamsSchema = z.object({
+    userId: z.string().uuid("ID do usuário deve ser um UUID válido"),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data deve estar no formato YYYY-MM-DD")
+  });
+
+  const updateTaskSchema = z.object({
+    status: z.enum(['pending', 'done', 'skipped'], {
+      errorMap: () => ({ message: "Status deve ser: pending, done ou skipped" })
+    })
+  });
+
+  // Get user tasks for a specific date
+  app.get("/api/tasks/user/:userId/date/:date", async (req, res) => {
+    try {
+      // TODO: Add authentication check - verify req.user.id === userId
+      const validation = taskParamsSchema.safeParse(req.params);
+      if (!validation.success) {
+        return res.status(400).json({ 
+          error: "Parâmetros inválidos",
+          details: validation.error.errors 
+        });
+      }
+
+      const { userId, date } = validation.data;
+      const dateObj = new Date(date + 'T00:00:00.000Z'); // Normalize to UTC
+      
+      const tasks = await storage.getUserTasksForDate(userId, dateObj);
+      res.json(tasks);
+    } catch (error) {
+      console.error('Erro ao buscar tarefas do usuário:', error);
+      res.status(500).json({ 
+        error: "Erro interno do servidor ao buscar tarefas" 
+      });
+    }
+  });
+
+  // Update task status
+  app.patch("/api/tasks/:taskId", async (req, res) => {
+    try {
+      // TODO: Add authentication and ownership check - verify task belongs to authenticated user
+      const { taskId } = req.params;
+      
+      if (!taskId) {
+        return res.status(400).json({ error: "ID da tarefa é obrigatório" });
+      }
+
+      const validation = updateTaskSchema.safeParse(req.body);
+      if (!validation.success) {
+        return res.status(400).json({ 
+          error: "Dados inválidos",
+          details: validation.error.errors 
+        });
+      }
+
+      const { status } = validation.data;
+      const updatedTask = await storage.updateTask(taskId, { status });
+      
+      if (!updatedTask) {
+        return res.status(404).json({ error: "Tarefa não encontrada" });
+      }
+      
+      res.json(updatedTask);
+    } catch (error) {
+      console.error('Erro ao atualizar tarefa:', error);
+      res.status(500).json({ 
+        error: "Erro interno do servidor ao atualizar tarefa" 
+      });
+    }
+  });
+
+  // Create new task
+  app.post("/api/tasks", async (req, res) => {
+    try {
+      // TODO: Add authentication check and set userId from authenticated user
+      const requestData = { ...req.body };
+      
+      // Convert date string to Date object if it's a string
+      if (requestData.date && typeof requestData.date === 'string') {
+        requestData.date = new Date(requestData.date);
+      }
+      
+      const taskData = insertTaskSchema.parse(requestData);
+      const newTask = await storage.createTask(taskData);
+      res.status(201).json(newTask);
+    } catch (error) {
+      // Handle validation errors separately from server errors
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ 
+          error: "Dados inválidos",
+          details: error.errors 
+        });
+      }
+      console.error('Erro ao criar tarefa:', error);
+      res.status(500).json({ 
+        error: "Erro interno do servidor ao criar tarefa" 
       });
     }
   });
