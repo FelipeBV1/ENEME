@@ -2,40 +2,44 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import TaskItem from "@/components/ui/task-item";
 import ProgressBar from "@/components/ui/progress-bar";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { Task } from "@shared/schema";
 
 export default function Home() {
-  // Mock data for Phase 0
-  const mockTasks = [
-    {
-      id: "1",
-      title: "Ler: Biologia - Sistema Circulatório",
-      subtitle: "2 resumos • 15 min",
-      completed: true
-    },
-    {
-      id: "2",
-      title: "Matemática - Funções",
-      subtitle: "1 resumo • 10 min",
-      completed: true
-    },
-    {
-      id: "3",
-      title: "Escrever Redação",
-      subtitle: "Tema: Sustentabilidade • 30 min",
-      completed: false
-    },
-    {
-      id: "4",
-      title: "Química - Ligações",
-      subtitle: "2 resumos • 20 min",
-      completed: false
+  // TODO: Get userId from authentication context
+  const userId = "550e8400-e29b-41d4-a716-446655440000";
+  const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD format
+  
+  // Fetch user tasks for today
+  const { data: tasks = [], isLoading } = useQuery<Task[]>({
+    queryKey: ['/api/tasks/user', userId, 'date', today]
+  });
+  
+  // Mutation to update task status
+  const updateTaskMutation = useMutation({
+    mutationFn: ({ taskId, status }: { taskId: string; status: string }) => 
+      apiRequest('PATCH', `/api/tasks/${taskId}`, { status }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/tasks/user', userId, 'date', today] });
     }
-  ];
+  });
 
+  // Calculate progress from real data
+  const completedTasks = tasks.filter((task) => task.status === 'done').length;
+  const totalTasks = tasks.length;
+  const progressPercentage = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
+  
+  // Handle task toggle
+  const handleTaskToggle = (taskId: string, currentStatus: string) => {
+    const newStatus = currentStatus === 'done' ? 'pending' : 'done';
+    updateTaskMutation.mutate({ taskId, status: newStatus });
+  };
+  
   const mockWeekDays = [
     { day: "SEG", tasks: 5, completed: true },
     { day: "TER", tasks: 4, completed: true },
-    { day: "QUA", tasks: 3, completed: false, current: true },
+    { day: "QUA", tasks: totalTasks, completed: false, current: true },
     { day: "QUI", tasks: 5, completed: false },
     { day: "SEX", tasks: 4, completed: false },
     { day: "SAB", tasks: 3, completed: false },
@@ -61,12 +65,14 @@ export default function Home() {
               Progresso de hoje
             </h3>
             <span className="text-secondary font-semibold" data-testid="progress-count">
-              3/5 tarefas
+              {completedTasks}/{totalTasks} tarefas
             </span>
           </div>
-          <ProgressBar progress={60} className="mb-2" data-testid="progress-bar" />
+          <ProgressBar progress={progressPercentage} className="mb-2" data-testid="progress-bar" />
           <p className="text-sm text-muted-foreground" data-testid="progress-description">
-            Faltam 2 tarefas para completar o dia
+            {totalTasks - completedTasks === 0 
+              ? "Parabéns! Todas as tarefas foram concluídas!" 
+              : `Faltam ${totalTasks - completedTasks} tarefas para completar o dia`}
           </p>
         </CardContent>
       </Card>
@@ -78,16 +84,26 @@ export default function Home() {
             Tarefas de hoje
           </h3>
           <div className="space-y-3">
-            {mockTasks.map((task) => (
-              <TaskItem
-                key={task.id}
-                title={task.title}
-                subtitle={task.subtitle}
-                completed={task.completed}
-                onToggle={() => console.log(`Toggle task ${task.id}`)}
-                data-testid={`task-${task.id}`}
-              />
-            ))}
+            {isLoading ? (
+              <div className="text-center py-8 text-muted-foreground">
+                Carregando tarefas...
+              </div>
+            ) : tasks.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                Nenhuma tarefa para hoje
+              </div>
+            ) : (
+              tasks.map((task) => (
+                <TaskItem
+                  key={task.id}
+                  title={(task.payload as any)?.title || 'Tarefa sem título'}
+                  subtitle={(task.payload as any)?.subtitle || ''}
+                  completed={task.status === 'done'}
+                  onToggle={() => handleTaskToggle(task.id, task.status)}
+                  data-testid={`task-${task.id}`}
+                />
+              ))
+            )}
           </div>
         </CardContent>
       </Card>
